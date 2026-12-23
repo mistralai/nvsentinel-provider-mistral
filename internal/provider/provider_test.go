@@ -421,6 +421,21 @@ func TestNewBootMustBeReadyBeforeNewReboot(t *testing.T) {
 	}
 }
 
+func TestCompletedRebootDoesNotBlockNotReadyNode(t *testing.T) {
+	f := newFixture(t)
+	first := f.send(f.provider(), f.cr.GetName())
+	f.updateNode(func(node *corev1.Node) { node.Status.NodeInfo.BootID = "boot-b" })
+	if ready, err := f.ready(f.provider(), first); err != nil || !ready {
+		t.Fatalf("the first reboot must complete: ready=%v err=%v", ready, err)
+	}
+	// The same boot fails later, which is when a new reboot is needed most.
+	f.updateNode(func(node *corev1.Node) { node.Status.Conditions[0].Status = corev1.ConditionFalse })
+	f.addCR("later-failure")
+	if second := f.send(f.provider(), "later-failure"); second == first || f.calls.Load() != 2 {
+		t.Fatalf("a completed reboot blocked a new one: reference=%q calls=%d", second, f.calls.Load())
+	}
+}
+
 func TestCRReplacementBetweenReservationAndDispatch(t *testing.T) {
 	f := newFixture(t)
 	f.kube.PrependReactor("create", "configmaps", func(action ktesting.Action) (bool, runtime.Object, error) {
