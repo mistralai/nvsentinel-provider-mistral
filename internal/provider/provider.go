@@ -136,7 +136,9 @@ func (p *Provider) SendRebootSignal(ctx context.Context, req *cspv1alpha1.SendRe
 				return nil
 			}
 		}
-		if current := j.Operations[j.Current]; current != nil {
+		// A completed reboot already reached a new Ready boot. If the node failed
+		// since then, it needs a new reboot and must not wait to be Ready again.
+		if current := j.Operations[j.Current]; current != nil && current.Phase != phaseComplete {
 			if !nodeReady(node) {
 				return status.Error(codes.FailedPrecondition, "the previous reboot has not reached a new Ready boot")
 			}
